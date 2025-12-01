@@ -1,0 +1,9 @@
+# Fast API-based transcription requirements
+# No local models - uses cloud API for maximum speed and efficiency
+
+# OpenAI API client
+openai>=1.0.0
+
+# HTTP requests (if needed for alternative APIs)
+requests>=2.31.0
+
