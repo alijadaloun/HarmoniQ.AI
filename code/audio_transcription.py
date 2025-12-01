@@ -184,7 +184,7 @@ OUTPUT FORMAT:
                     'key': 'FFmpegExtractAudio',
                     'preferredcodec': 'mp3',
                     'preferredquality': '192',
-                }],
+                }], 
                 'quiet': True,
             }
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
