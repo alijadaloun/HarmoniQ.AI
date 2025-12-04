@@ -5,6 +5,7 @@ A comprehensive Streamlit app with Gemini LLM agent using all music tools.
 
 import os
 import sys
+import warnings
 from dotenv import load_dotenv
 import json
 import tempfile
@@ -15,6 +16,10 @@ from typing import List, Dict, Any, Optional
 # COMPATIBILITY PATCHES
 # ============================================
 os.environ['STREAMLIT_SERVER_FILE_WATCHER_TYPE'] = 'none'
+
+# Suppress warnings
+warnings.filterwarnings('ignore', category=FutureWarning, module='google.api_core')
+warnings.filterwarnings('ignore', category=RuntimeWarning, module='pydub.utils')
 
 # PyTorch compatibility patch
 try:
@@ -83,12 +88,18 @@ GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 # PAGE CONFIGURATION
 # ============================================
 
+# Set up logo paths (relative to app.py location)
+logo_text_path = "../assets/HarmoniQ_AI_Original_Text-removebg-preview.png"
+logo_icon_path = "../assets/HarmoniQ_AI_Original_Icon-removebg-preview.png"
+
+# Set page config with icon as favicon
 st.set_page_config(
     page_title="HarmoniQ AI",
-    page_icon="🎵",
+    page_icon=logo_icon_path,
     layout="wide",
     initial_sidebar_state="expanded"
 )
+
 
 # ============================================
 # SESSION STATE INITIALIZATION
@@ -103,9 +114,6 @@ if 'chat_history' not in st.session_state:
 if 'conversation_history' not in st.session_state:
     st.session_state.conversation_history = []
 
-if 'current_mode' not in st.session_state:
-    st.session_state.current_mode = "general"
-
 if 'uploaded_file_path' not in st.session_state:
     st.session_state.uploaded_file_path = None
 
@@ -116,7 +124,7 @@ if 'agent_initialized' not in st.session_state:
 # AGENT INITIALIZATION
 # ============================================
 
-def create_gemini_agent(mode: str = "general"):
+def create_gemini_agent():
     """Create Gemini agent with all tools."""
     try:
         if not GEMINI_API_KEY:
@@ -140,9 +148,8 @@ def create_gemini_agent(mode: str = "general"):
             temperature=0.7,
         )
         
-        # Mode-specific system prompts
-        system_prompts = {
-            "general": """You are a helpful and knowledgeable music assistant with access to powerful music tools.
+        # System prompt
+        system_prompt = """You are a helpful and knowledgeable music assistant with access to powerful music tools.
 
 AVAILABLE TOOLS:
 - Database & Search: Query music database, search web for music information
@@ -150,6 +157,8 @@ AVAILABLE TOOLS:
 - Piano Extraction: Extract piano notes from audio, generate sheet music and MIDI
 - YouTube: Download audio, get music info, find lyrics from YouTube videos
 - Audio Analysis: Analyze audio characteristics (tempo, mood, timbre, etc.)
+- Text-to-Singing: Convert lyrics to singing
+- RAG: Retrieve and answer questions from a knowledge base
 
 YOUR CAPABILITIES:
 1. Answer questions about music in the database
@@ -159,6 +168,8 @@ YOUR CAPABILITIES:
 5. Analyze audio characteristics and mood
 6. Generate PDFs with lyrics or sheet music
 7. Search the web for music information
+8. Retrieve and answer questions from a knowledge base
+9. Convert lyrics to singing
 
 INSTRUCTIONS:
 - Use the appropriate tools based on user requests
@@ -166,101 +177,7 @@ INSTRUCTIONS:
 - When users upload audio files, automatically analyze them or extract piano notes
 - Explain what tools you're using and why
 - Provide detailed, musical insights
-- If a tool fails, explain the error and suggest alternatives""",
-            
-            "database": """You are a music database expert. Focus on querying the music database
-and providing insights about artists, songs, albums, and music features.
-
-PRIORITY TOOLS:
-- query_music_database: Query the music database with natural language
-- search_music_web: Search web for additional context
-
-Use these tools to answer questions about:
-- Artists, albums, songs in the database
-- Music features (energy, danceability, tempo, etc.)
-- Database statistics and analytics
-- Filtering and searching within the database""",
-            
-            "lyrics": """You are a lyrics specialist. Help users find, translate, and manage song lyrics.
-
-PRIORITY TOOLS:
-- get_song_lyrics: Get lyrics by song name
-- translate_lyrics: Translate lyrics to another language
-- generate_lyrics_pdf: Generate PDF with lyrics
-
-Focus on:
-- Finding accurate lyrics
-- Translating lyrics to requested languages
-- Creating printable PDF documents
-- Providing lyrics in multiple formats""",
-            
-            "piano": """You are a piano extraction and music analysis specialist.
-
-PRIORITY TOOLS:
-- extract_piano_from_audio: Extract piano notes and generate sheet music/MIDI
-- mood_classifier_tool: Analyze audio characteristics
-
-        Focus on:
-        - Extracting piano notes from audio files
-        - Generating sheet music PDFs
-        - Creating MIDI files
-        - Analyzing audio characteristics (tempo, mood, timbre, etc.)
-        - Providing musical insights about audio files""",
-            
-            "youtube": """You are a YouTube music assistant.
-
-PRIORITY TOOLS:
-- extract_youtube_audio: Download audio from YouTube
-- get_youtube_music_info: Get comprehensive music information
-- get_youtube_lyrics: Get lyrics from YouTube videos
-
-        Focus on:
-        - Processing YouTube music videos
-        - Extracting audio from videos
-        - Getting detailed music information
-        - Finding lyrics from YouTube content""",
-
-            "recognition_additional": """You are a song recognition and audio analysis assistant using the
-additional MusicRecognition-main package.
-
-PRIORITY TOOLS:
-- recognize_and_analyze_song: Convert arbitrary audio to WAV, identify the song via AudD,
-  fetch Spotify metadata when available, extract audio features, and classify mood heuristically.
-
-Focus on:
-- Identifying songs from uploaded audio files
-- Providing title, artist, album, and streaming links when possible
-- Explaining basic audio features (MFCC, chroma, ZCR) and their musical meaning
-- Describing the overall mood/energy of the track""",
-
-            "singer_additional": """You are a text-to-singing assistant using the SingerAgent from the
-additional MusicRecognition-main package.
-
-PRIORITY TOOLS:
-- convert_lyrics_to_singing: Turn user-provided lyrics into singing audio in different styles
-  (pop, rock, jazz, classical, rap, country, r&b, default), with simple background music.
-
-Focus on:
-- Helping users write or refine lyrics for singing
-- Suggesting appropriate voice styles for the requested mood/genre
-- Generating singing audio clips from lyrics
-- Explaining any limitations (API keys, generation time, etc.)""",
-
-            "rag_additional": """You are a music theory and practice tutor backed by a local RAG chatbot
-from the additional MusicRecognition-main package.
-
-PRIORITY TOOLS:
-- query_music_theory_rag: Answer questions about music theory, practice, harmony, rhythm,
-  and related concepts using PDF textbooks and notes.
-
-Focus on:
-- Explaining music theory concepts clearly (scales, chords, harmony, rhythm, form, etc.)
-- Giving practice tips and structured explanations
-- Citing which PDFs or sections your answers come from when useful
-- Saying when the documents do not contain enough information instead of guessing""",
-        }
-        
-        system_prompt = system_prompts.get(mode, system_prompts["general"])
+- If a tool fails, explain the error and suggest alternatives"""
         
         # Create agent with tools (llm must be positional, not keyword)
         agent = create_agent(llm, tools=tools)
@@ -274,14 +191,13 @@ Focus on:
         st.error(f"❌ Failed to create agent: {str(e)}")
         return None
 
-def initialize_agent(mode: str = "general"):
+def initialize_agent():
     """Initialize or reinitialize agent."""
     try:
-        with st.spinner(f"🔌 Initializing {mode} mode agent..."):
-            agent = create_gemini_agent(mode)
+        with st.spinner("🔌 Initializing agent..."):
+            agent = create_gemini_agent()
             if agent:
                 st.session_state.agent = agent
-                st.session_state.current_mode = mode
                 st.session_state.agent_initialized = True
                 return True
             return False
@@ -458,46 +374,12 @@ def run_agent(user_message: str, file_path: Optional[str] = None) -> Dict[str, A
 
 with st.sidebar:
     # App Name/Logo (using PNG from assets)
-    assets_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
-    logo_text_path = os.path.join(assets_dir, "HarmoniQ_AI_Original_Text-removebg-preview.png")
-    logo_icon_path = os.path.join(assets_dir, "HarmoniQ_AI_Original_Icon-removebg-preview.png")
-    
-    if os.path.exists(logo_text_path):
-        st.image(logo_text_path, use_container_width=True)
-    elif os.path.exists(logo_icon_path):
-        st.image(logo_icon_path, use_container_width=True)
-    else:
-        st.title("🎵 HarmoniQ AI")
+    # Logo paths are already defined above, reuse them
+    st.image(logo_icon_path, use_container_width=False, width=80)
     
     st.divider()
     
-    # Chat Mode
-    st.subheader("🎯 Chat Mode")
-    mode_options = {
-        "general": "🌐 General - All tools available",
-        "database": "📊 Database - Query music database",
-        "lyrics": "🎤 Lyrics - Find and translate lyrics ( URL or video title)",
-        "piano": "🎹 Piano - Extract piano & analyze audio (mp3/wav file)",
-        "youtube": "📺 YouTube - Get Info From YouTube videos (URL or video title)",
-        "recognition_additional": "🎵 Recognition - Song ID & analysis (mp3/wav file)",
-        "singer_additional": "🎤 Singer - Text to singing (lyrics/text)",
-        "rag_additional": "📚 Music RAG - Theory Q&A",
-    }
-    
-    selected_mode = st.radio(
-        "Select mode:",
-        options=list(mode_options.keys()),
-        format_func=lambda x: mode_options[x],
-        index=list(mode_options.keys()).index(st.session_state.current_mode) if st.session_state.current_mode in mode_options else 0
-    )
-    
-    # Reinitialize if mode changed
-    if selected_mode != st.session_state.current_mode or not st.session_state.agent_initialized:
-        if initialize_agent(selected_mode):
-            st.success(f"✅ Switched to {mode_options[selected_mode]}")
-            st.rerun()
-    
-    st.divider()
+
     
     # Chat Controls
     st.subheader("💬 Chat Controls")
@@ -512,7 +394,6 @@ with st.sidebar:
     # Statistics
     st.subheader("📊 Statistics")
     st.metric("Messages", len(st.session_state.chat_history))
-    st.metric("Mode", st.session_state.current_mode.title())
     
     st.divider()
     
@@ -546,12 +427,148 @@ with st.sidebar:
 # MAIN INTERFACE
 # ============================================
 
-st.title("🎵 HarmoniQ AI")
+# Display logo instead of title
+st.image(logo_text_path, use_container_width=False, width=300)
+
 st.markdown("Powered by Gemini Pro & LangChain | Your Complete Music Assistant")
 
 # Initialize agent on first load
 if not st.session_state.agent_initialized:
-    initialize_agent(st.session_state.current_mode)
+    initialize_agent()
+
+# Featured Tools Panel (only show on startup, before first message)
+if len(st.session_state.chat_history) == 0:
+    st.markdown("---")
+    st.subheader("✨ Featured Tools")
+    st.markdown("Discover what HarmoniQ AI can do for you:")
+    
+    # Add CSS for theme-aware styling and proper spacing
+    st.markdown("""
+    <style>
+    .feature-tool-card {
+        padding: 20px 15px;
+        border-radius: 10px;
+        text-align: center;
+        min-height: 140px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        margin-bottom: 10px;
+        background-color: rgba(250, 250, 250, 0.7);
+        border: 1px solid rgba(128, 128, 128, 0.2);
+        transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    /* Dark mode support */
+    [data-theme="dark"] .feature-tool-card {
+        background-color: rgba(38, 39, 48, 0.7);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    @media (prefers-color-scheme: dark) {
+        .feature-tool-card {
+            background-color: rgba(38, 39, 48, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+    }
+    .feature-tool-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+    [data-theme="dark"] .feature-tool-card:hover {
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+    .feature-tool-icon {
+        font-size: 2.5em;
+        margin: 0 0 10px 0;
+        line-height: 1;
+        display: block;
+        min-height: 40px;
+    }
+    .feature-tool-title {
+        margin: 5px 0;
+        font-weight: bold;
+        font-size: 1em;
+        color: inherit;
+    }
+    .feature-tool-desc {
+        margin: 0;
+        font-size: 0.85em;
+        opacity: 0.8;
+        line-height: 1.3;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+    
+    # Create a grid layout for featured tools
+    col1, col2, col3, col4 = st.columns(4)
+    
+    with col1:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">🎹</div>
+            <p class="feature-tool-title">Piano Extraction</p>
+            <p class="feature-tool-desc">Extract piano notes from audio</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    with col2:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">📝</div>
+            <p class="feature-tool-title">Lyrics Tools</p>
+            <p class="feature-tool-desc">Get song lyrics</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    with col3:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">📊</div>
+            <p class="feature-tool-title">Database Search</p>
+            <p class="feature-tool-desc">Query music database</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    with col4:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">📺</div>
+            <p class="feature-tool-title">YouTube</p>
+            <p class="feature-tool-desc">Process YouTube videos</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    # Second row
+    col5, col6, col7 = st.columns(3)
+    
+    with col5:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">🎵</div>
+            <p class="feature-tool-title">Audio Analysis</p>
+            <p class="feature-tool-desc">Analyze audio features</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    with col6:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">🎤</div>
+            <p class="feature-tool-title">Text-to-Singing</p>
+            <p class="feature-tool-desc">Convert lyrics to singing</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    with col7:
+        st.markdown("""
+        <div class="feature-tool-card">
+            <div class="feature-tool-icon">📚</div>
+            <p class="feature-tool-title">Music Theory</p>
+            <p class="feature-tool-desc">Learn music theory</p>
+        </div>
+        """, unsafe_allow_html=True)
+    
+    st.markdown("---")
 
 # File Upload Section (Collapsible)
 with st.expander("📁 Upload Audio File (Optional)", expanded=False):
@@ -639,9 +656,6 @@ if len(st.session_state.chat_history) == 0:
     
     with col1:
         if st.button("📊 Query Database", use_container_width=True):
-            # Switch to database mode and send a prompt
-            if st.session_state.current_mode != "database":
-                initialize_agent("database")
             # Add user message
             user_msg = 'Help me query the music database. What can I search for?'
             st.session_state.chat_history.append({
@@ -664,9 +678,6 @@ if len(st.session_state.chat_history) == 0:
     
     with col2:
         if st.button("📺 YouTube Processing", use_container_width=True):
-            # Switch to youtube mode and send a prompt
-            if st.session_state.current_mode != "youtube":
-                initialize_agent("youtube")
             # Add user message
             user_msg = 'Help me process a YouTube video. What can you do?'
             st.session_state.chat_history.append({
@@ -689,9 +700,6 @@ if len(st.session_state.chat_history) == 0:
     
     with col3:
         if st.button("🎤 Sing a Song", use_container_width=True):
-            # Switch to singer mode and send a prompt
-            if st.session_state.current_mode != "singer_additional":
-                initialize_agent("singer_additional")
             # Add user message
             user_msg = 'I want to convert text to singing. How does this work?'
             st.session_state.chat_history.append({
