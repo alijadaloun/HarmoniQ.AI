@@ -4,8 +4,7 @@ import json
 from typing import Optional, Dict, Any, Tuple, List
 import sys
 import os
-from pathlib import Path
-from duckduckgo_search import DDGS
+from ddgs import DDGS
 
 # Import new feature modules
 from audio_transcription import AudioTranscriber
@@ -384,49 +383,6 @@ Examples:
                 
         except mysql.connector.Error as err:
             return None, str(err)
-    
-    def results_to_natural_language(self, user_question: str, sql_query: str, results: list) -> Optional[str]:
-        """
-        Convert SQL query results to natural language response.
-        
-        Args:
-            user_question: Original user question
-            sql_query: SQL query that was executed
-            results: Query results
-            
-        Returns:
-            Natural language response or None if error
-        """
-        system_prompt = """You are a helpful assistant that explains database query results in a natural, conversational way. 
-Your task is to take SQL query results and present them in a clear, human-friendly format.
-
-Guidelines:
-- Be concise but informative
-- Highlight key findings or interesting patterns
-- If there are no results, explain that clearly
-- Format lists nicely when presenting multiple items
-- Use natural language, not technical jargon
-- Make it conversational and friendly"""
-        
-        # Format results for the prompt
-        results_str = json.dumps(results, indent=2, default=str)
-        
-        user_message = f"""Original question: {user_question}
-
-SQL query executed:
-{sql_query}
-
-Query results:
-{results_str}
-
-Please provide a natural language answer to the user's question based on these results."""
-
-        messages = [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_message}
-        ]
-        
-        return self.call_openrouter(messages)
     
     def _analyze_query_intent(self, question: str) -> Dict[str, Any]:
         """
@@ -1030,20 +986,19 @@ Remember: Write like you're talking to a friend about music, not like a database
         finally:
             self.disconnect_db()
 
-import os
 from dotenv import load_dotenv
 load_dotenv()
 API_KEY = os.getenv("OPENROUTER_API_KEY")
 MODEL = os.getenv("OPENROUTER_MODEL")
 
 def main():
-    # Database configuration
+    # Database configuration - use environment variables
     db_config = {
-        "host": "localhost",
-        "port": 3306,
-        "user": "root",
-        "password": "alijad123",
-        "database": "my_music_db"
+        "host": os.getenv("DB_HOST"),
+        "port": int(os.getenv("DB_PORT")),
+        "user": os.getenv("DB_USER"),
+        "password": os.getenv("DB_PASSWORD"),
+        "database": os.getenv("DB_NAME")
     }
     
     # OpenRouter configuration

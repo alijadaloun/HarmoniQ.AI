@@ -1,7 +1,7 @@
 # Core Project Dependencies
 chromadb
 crepe
-duckduckgo-search>=4.1.1
+ddgs>=1.0.0
 kaleido>=0.2.1
 
 langchain

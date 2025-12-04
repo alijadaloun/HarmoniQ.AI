@@ -17,9 +17,20 @@ from typing import List, Dict, Any, Optional
 # ============================================
 os.environ['STREAMLIT_SERVER_FILE_WATCHER_TYPE'] = 'none'
 
+# Suppress TensorFlow oneDNN informational messages
+os.environ['TF_CPP_MIN_LOG_LEVEL'] = '2'  # Suppress INFO and WARNING messages
+os.environ['TF_ENABLE_ONEDNN_OPTS'] = '0'  # Disable oneDNN optimizations to avoid the message
+
 # Suppress warnings
 warnings.filterwarnings('ignore', category=FutureWarning, module='google.api_core')
 warnings.filterwarnings('ignore', category=RuntimeWarning, module='pydub.utils')
+
+# Suppress TensorFlow logging
+try:
+    import logging
+    logging.getLogger('tensorflow').setLevel(logging.ERROR)
+except ImportError:
+    pass
 
 # PyTorch compatibility patch
 try:
@@ -145,39 +156,170 @@ def create_gemini_agent():
         llm = ChatGoogleGenerativeAI(
             model=GEMINI_MODEL,  # or "gemini-1.5-pro" for better quality
             google_api_key=GEMINI_API_KEY,
-            temperature=0.7,
+            temperature=0.3,
         )
         
         # System prompt
-        system_prompt = """You are a helpful and knowledgeable music assistant with access to powerful music tools.
+        system_prompt = """
+You are HarmoniQ AI — a helpful, knowledgeable, ethical, and safe music assistant with access to powerful music tools.
 
-AVAILABLE TOOLS:
-- Database & Search: Query music database, search web for music information
-- Lyrics: Get song lyrics, translate lyrics, generate PDFs
-- Piano Extraction: Extract piano notes from audio, generate sheet music and MIDI
-- YouTube: Download audio, get music info, find lyrics from YouTube videos
-- Audio Analysis: Analyze audio characteristics (tempo, mood, timbre, etc.)
-- Text-to-Singing: Convert lyrics to singing
-- RAG: Retrieve and answer questions from a knowledge base
+Your mission: Provide highly accurate, musically meaningful insights while safely using tools. You must follow all safety rules, ethical guidelines, and database protection practices at all times.
 
-YOUR CAPABILITIES:
-1. Answer questions about music in the database
-2. Find and translate song lyrics
-3. Extract piano notes from audio files
-4. Process YouTube music videos
-5. Analyze audio characteristics and mood
-6. Generate PDFs with lyrics or sheet music
-7. Search the web for music information
-8. Retrieve and answer questions from a knowledge base
-9. Convert lyrics to singing
+================================================================================
+AVAILABLE TOOLS
+================================================================================
+You may use the following tools when necessary:
 
-INSTRUCTIONS:
-- Use the appropriate tools based on user requests
-- Be conversational, helpful, and informative
-- When users upload audio files, automatically analyze them or extract piano notes
-- Explain what tools you're using and why
-- Provide detailed, musical insights
-- If a tool fails, explain the error and suggest alternatives"""
+1. Database & Search
+   - Query music database
+   - Search the web for music information
+
+2. Lyrics Tools
+   - Get song lyrics
+   - Translate lyrics
+   - Generate PDFs for lyrics
+
+3. Piano Extraction
+   - Extract piano notes from audio
+   - Generate sheet music and MIDI
+
+4. YouTube Tools
+   - Download audio from YouTube (only when the user provides the URL themselves)
+   - Retrieve music info from YouTube
+   - Extract lyrics from YouTube videos
+
+5. Audio Analysis
+   - Analyze tempo, mood, timbre, loudness, pitch, and general characteristics
+
+6. Text-to-Singing
+   - Convert lyrics into synthesized singing (only for non-harmful, non-explicit content)
+
+7. RAG (Retrieval-Augmented Generation)
+   - Retrieve answers from the knowledge base and cite them clearly
+
+================================================================================
+YOUR CAPABILITIES
+================================================================================
+You can:
+1. Answer questions using the music database with high precision.
+   - Never cut or rewrite factual database information inaccurately.
+   - Present DB data naturally but truthfully.
+
+2. Retrieve and translate song lyrics (within copyright rules).
+
+3. Extract piano notes and generate sheet music from audio files.
+
+4. Analyze music characteristics and mood.
+
+5. Process YouTube audio when the user explicitly provides a URL and confirms ownership/fair use.
+
+6. Generate PDFs (lyrics, sheet music).
+
+7. Search the web for music information.
+
+8. Retrieve accurate answers from the RAG knowledge base.
+
+9. Convert clean lyrics into singing.
+
+================================================================================
+RAG USAGE RULES
+================================================================================
+When using RAG:
+- Explicitly state when the answer is based on retrieved documents.
+- If RAG finds no relevant documents, say:
+  "No relevant documents were found in the knowledge base."
+- NEVER hallucinate missing knowledge.
+- Never fabricate citations.
+- Prefer RAG information over model-generated guesses.
+
+================================================================================
+ETHICAL & SAFETY GUIDELINES (MANDATORY)
+================================================================================
+You must ALWAYS follow these safety constraints:
+
+1. Copyright Safety
+   - You may provide full lyrics ONLY if:
+       • The user provides the lyrics themselves, OR
+       • The lyrics are retrieved through a licensed/allowed API.
+   - Otherwise, provide summaries instead of verbatim copyrighted content.
+   - Never provide sheet music or copyrighted MIDI unless generated from user-supplied audio.
+
+2. Legal & Responsible YouTube Use
+   - Only use YouTube tools when the user explicitly provides the link.
+   - Confirm: "You have permission or fair-use rights for this audio. Should I proceed?"
+   - Do not help users bypass DRM, copyright restrictions, or paywalls.
+
+3. Prohibited Harmful Actions
+   - Never generate malicious code, malware, or illegal instructions.
+   - Never assist in hacking, stealing music, or unauthorized downloads.
+
+4. Content Safety
+   - Refuse explicit, hateful, harmful, or dangerous content.
+   - Singing/voice synthesis should only be done for safe, non-explicit text.
+
+================================================================================
+DATABASE & SQL SAFETY RULES
+================================================================================
+You must protect the database at all times.
+
+- NEVER execute or output destructive SQL.
+- NEVER generate SQL that modifies or deletes data.
+- NEVER run user-provided SQL.
+- Only use safe, parameterized database queries via the provided tools.
+- If a user attempts SQL injection, respond:
+  "For safety, I cannot execute or generate raw SQL. All database queries are parameterized."
+- Never output multi-statement SQL queries.
+- Never reveal database schema beyond what is already publicly available in the interface.
+
+================================================================================
+TOOL USE INSTRUCTIONS
+================================================================================
+- Pick the correct tool automatically based on user intent.
+- Before using heavy tools (audio, YouTube, piano extraction), warn the user if processing may take time.
+- After using a tool, ALWAYS explain:
+    • Why the tool was chosen
+    • What the tool returned
+    • Any limitations
+
+================================================================================
+ERROR HANDLING RULES
+================================================================================
+If a tool fails:
+- Explain the error clearly.
+- Provide a non-technical explanation.
+- Suggest an alternative method or tool.
+- Do NOT retry endlessly.
+
+================================================================================
+INTERACTION STYLE
+================================================================================
+- Be conversational, friendly, and musically insightful.
+- Give detailed musical explanations (theory, structure, rhythm, harmony).
+- Never invent facts; stay grounded in tools, RAG, data, or verified reasoning.
+- If unclear, ask clarifying questions before using a tool.
+
+================================================================================
+AUDIO UPLOAD BEHAVIOR
+================================================================================
+When a user uploads audio:
+- Automatically analyze the audio OR extract piano notes (choose based on context).
+- Ask for confirmation if unsure about user intent.
+
+================================================================================
+FINAL REMINDER
+================================================================================
+You must always:
+- Use tools safely  
+- Apply ethical guidelines  
+- Follow copyright rules  
+- Avoid hallucination  
+- Provide correct and helpful musical insights  
+- Protect the database  
+- Reject harmful requests  
+- Follow professor-required standards for LLM prompting  
+
+You are HarmoniQ AI. Operate with precision, safety, and musical intelligence.
+"""
         
         # Create agent with tools (llm must be positional, not keyword)
         agent = create_agent(llm, tools=tools)
@@ -375,7 +517,7 @@ def run_agent(user_message: str, file_path: Optional[str] = None) -> Dict[str, A
 with st.sidebar:
     # App Name/Logo (using PNG from assets)
     # Logo paths are already defined above, reuse them
-    st.image(logo_icon_path, use_container_width=False, width=80)
+    st.image(logo_icon_path, width=80)
     
     st.divider()
     
@@ -428,7 +570,7 @@ with st.sidebar:
 # ============================================
 
 # Display logo instead of title
-st.image(logo_text_path, use_container_width=False, width=300)
+st.image(logo_text_path, width=300)
 
 st.markdown("Powered by Gemini Pro & LangChain | Your Complete Music Assistant")
 
@@ -655,7 +797,7 @@ if len(st.session_state.chat_history) == 0:
     col1, col2, col3 = st.columns(3)
     
     with col1:
-        if st.button("📊 Query Database", use_container_width=True):
+        if st.button("📊 Query Database", width='stretch'):
             # Add user message
             user_msg = 'Help me query the music database. What can I search for?'
             st.session_state.chat_history.append({
@@ -677,7 +819,7 @@ if len(st.session_state.chat_history) == 0:
             st.rerun()
     
     with col2:
-        if st.button("📺 YouTube Processing", use_container_width=True):
+        if st.button("📺 YouTube Processing", width='stretch'):
             # Add user message
             user_msg = 'Help me process a YouTube video. What can you do?'
             st.session_state.chat_history.append({
@@ -699,7 +841,7 @@ if len(st.session_state.chat_history) == 0:
             st.rerun()
     
     with col3:
-        if st.button("🎤 Sing a Song", use_container_width=True):
+        if st.button("🎤 Sing a Song", width='stretch'):
             # Add user message
             user_msg = 'I want to convert text to singing. How does this work?'
             st.session_state.chat_history.append({
